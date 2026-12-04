@@ -1,0 +1,9 @@
+
+experiment: 'symmetric_delay'
+parameters:
+  # No change
+- base_delay: {'sec': 0, 'nsec': 1000000}
+  delay_increase: {'sec': 0, 'nsec': 0}
+  warmup_time: 30.0
+  ramp_up: {'steps': 1, 'duration': 0.0}
+  settle_time: 3600.0

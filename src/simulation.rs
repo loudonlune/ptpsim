@@ -101,6 +101,47 @@ impl Simulation {
         (shutdown_signal, fut)
     }
 
+    pub async fn send_shutdown_message(&self) {
+        let message = Message {
+            message_type: "Shutdown".to_string(),
+            node: "Simulation".to_string(),
+            relative_timestamp: Instant::now().duration_since(self.epoch).as_secs_f64(),
+            data: crate::sim_logger::MessageData::Shutdown {},
+        };
+
+        if let Err(e) = self.sim_logger_channel.send(message).await {
+            eprintln!("Failed to send shutdown message: {}", e);
+        }
+    }
+
+    pub async fn send_version_message(&self) {
+        let message = Message {
+            message_type: "VersionInfo".to_string(),
+            node: "Simulation".to_string(),
+            relative_timestamp: Instant::now().duration_since(self.epoch).as_secs_f64(),
+            data: crate::sim_logger::MessageData::VersionInfo {
+                ptpsim_version: env!("CARGO_PKG_VERSION").to_string(),
+                kernel_version: match std::process::Command::new("uname").arg("-r").output() {
+                    Ok(output) => String::from_utf8_lossy(&output.stdout).trim().to_string(),
+                    Err(_) => "Unknown".to_string(),
+                },
+                ptp4l_version: match std::process::Command::new("ptp4l").arg("--version").output() {
+                    Ok(output) => String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("Unknown").trim().to_string(),
+                    Err(_) => "Unknown".to_string(),
+                },
+                phc2sys_version: match std::process::Command::new("phc2sys").arg("--version").output() {
+                    Ok(output) => String::from_utf8_lossy(&output.stdout).lines().next().unwrap_or("Unknown").trim().to_string(),
+                    Err(_) => "Unknown".to_string(),
+                },
+            },
+        };
+
+        if let Err(e) = self.sim_logger_channel.send(message).await {
+            eprintln!("Failed to send version info message: {}", e);
+        }
+    }
+
+
     pub async fn add_node(&mut self, name: &str, num_ports: u8, ptp4l_args: &[&str], tshark: bool, output_dir: &str) -> Result<(), String> {
         if self.nodes.iter().any(|n| n.name() == name) {
             return Err(format!("Node with name {} already exists", name));
@@ -153,8 +194,10 @@ impl Simulation {
 
     pub async fn from_topology(topology: Topology, args: Args) -> Result<Simulation, String> {
         let (send, recv) = tokio::sync::mpsc::channel(128);
-        let sim_logger_handle = tokio::task::spawn(crate::sim_logger::logging_service(recv, args.output_dir.clone()));        
+        let sim_logger_handle = tokio::task::spawn(crate::sim_logger::logging_service(recv, args.output_dir.clone()));   
         let mut simulation = Simulation { epoch: Instant::now(), nodes: vec![], devlinks: vec![], sim_logger_channel: send, sim_logger_handle: sim_logger_handle };
+
+        simulation.send_version_message().await;
 
         for node_config in topology.nodes {
             simulation.add_node(&node_config.name, node_config.num_ports as u8, &node_config.ptp4l_args.iter().map(|s| s.as_str()).collect::<Vec<&str>>(), node_config.tshark, &args.output_dir).await?;

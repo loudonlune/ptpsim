@@ -7,6 +7,8 @@ pub enum MessageData {
     Ptp4lLog { path_delay: f64, offset_from_master: f64, frequency: f64, state: String },
     PhcPollingResult { phc_time: f64 },
     RealDelay { delay_sec: u32, delay_nsec: u32 },
+    VersionInfo { ptpsim_version: String, kernel_version: String, ptp4l_version: String, phc2sys_version: String },
+    Shutdown {},
 }
 
 #[derive(Serialize, Debug, Clone)]

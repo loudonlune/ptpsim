@@ -72,6 +72,7 @@ async fn set_delay_handler(_state: State<APIState>, _path: Path<(String, u8)>, _
 pub async fn run_api_server(simulation: Arc<RwLock<Simulation>>) {
     let api_state = APIState { sim: simulation.clone() };
     let sim_handle = api_state.sim.clone();
+    let sim_handle2 = api_state.sim.clone();
 
     let api_app: Router = Router::new()
         .route("/delay/{node}/{port}", axum::routing::put(set_delay_handler))
@@ -79,15 +80,17 @@ pub async fn run_api_server(simulation: Arc<RwLock<Simulation>>) {
         .route("/link/{node1}/{port1}/{node2}/{port2}", axum::routing::delete(remove_link_handler))
         .with_state(api_state);
 
-    let (shutdown_signal, handle) = Simulation::start_phc_polling(simulation);
+    let (shutdown_signal, handle) = Simulation::start_phc_polling(simulation.clone());
 
     println!("Simulation is running. Press Ctrl+C to exit...");
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8300").await.expect("Failed to bind to socket");
 
     axum::serve(listener, api_app)
-        .with_graceful_shutdown(async {
+        .with_graceful_shutdown(async move {
             tokio::signal::ctrl_c().await.expect("Failed to listen for Ctrl+C");
+            let sim = sim_handle2.read().await;
+            sim.send_shutdown_message().await;
         })
         .await
         .expect("Failed to start API server");
